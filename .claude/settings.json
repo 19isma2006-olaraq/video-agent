@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\19ism\\video-agent\\.venv\\Scripts\\python.exe",
+            "args": ["C:\\Users\\19ism\\video-agent\\.claude\\hooks\\pre_tool_use.py"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\19ism\\video-agent\\.venv\\Scripts\\python.exe",
+            "args": ["C:\\Users\\19ism\\video-agent\\.claude\\hooks\\stop_tests.py"],
+            "timeout": 300,
+            "statusMessage": "Running the offline test suite..."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Agent · Mission Control</title>
+<style>
+  :root {
+    --bg: #0a0f1e; --panel: #10172b; --panel2: #141d36; --line: #22304f; --text: #e6e9f2; --muted: #8a94ad;
+    --teal: #2dd4bf; --blue: #60a5fa; --amber: #f5a524; --red: #f43f5e; --violet: #a78bfa; --green: #34d399;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { padding: 18px 22px 26px; max-width: 1680px; margin: 0 auto; }
+  header { display: flex; align-items: flex-start; gap: 16px; }
+  .eyebrow { color: var(--muted); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+  h1 { margin: 4px 0 0; font-size: 24px; font-weight: 650; max-width: 980px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .request { color: var(--muted); margin-top: 4px; max-width: 980px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .badge { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 650; letter-spacing: .06em; border: 1px solid var(--line); color: var(--muted); }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .badge.live { color: var(--red); border-color: #5b2133; } .badge.live .dot { background: var(--red); animation: pulse 1.2s infinite; }
+  .badge.replay { color: var(--violet); border-color: #3f3470; } .badge.replay .dot { background: var(--violet); }
+  .badge.waiting { color: var(--amber); border-color: #5a4316; } .badge.waiting .dot { background: var(--amber); }
+  .badge.done { color: var(--green); border-color: #1d4d3c; } .badge.done .dot { background: var(--green); }
+  .clock { font: 600 30px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; min-width: 110px; text-align: right; }
+  .controls { display: flex; gap: 8px; align-items: center; margin-top: 10px; justify-content: flex-end; }
+  select, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  button { cursor: pointer; } button:hover { border-color: var(--blue); }
+
+  .phases { display: flex; gap: 6px; margin: 16px 0 6px; }
+  .phase { flex: 1; text-align: center; padding: 8px 6px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 13px; transition: all .3s; }
+  .phase.seen { color: var(--text); border-color: #2a4a63; background: #10233a; }
+  .phase.now { color: #031a17; background: var(--teal); border-color: var(--teal); font-weight: 650; }
+  .phase-note { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .panel h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 650; display: flex; gap: 10px; align-items: center; }
+  .panel h2 .live-chip { color: var(--teal); }
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-width: 0; }
+  .tile .n { font: 650 19px/1.1 ui-monospace, Consolas, monospace; letter-spacing: -0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .l { color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+  .tile.bad .n { color: var(--red); } .tile.good .n { color: var(--green); } .tile.warn .n { color: var(--amber); } .tile.work .n { color: var(--teal); } .tile.sub .n { color: var(--blue); }
+  .bar { height: 5px; background: #1d2742; border-radius: 3px; margin-top: 7px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--blue); border-radius: 3px; transition: width .4s; }
+
+  .fails { margin-top: 14px; max-height: 330px; overflow: auto; }
+  .fail { border: 1px solid #4a1d2c; background: #1a1020; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .fail .top { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #3a1726; color: #ff9fb2; white-space: nowrap; }
+  .chip.ok { background: #10362b; color: var(--green); } .chip.wait { background: #3d2e10; color: var(--amber); } .chip.grey { background: #1f2740; color: var(--muted); }
+  .fail .msg { color: #f3c1cc; font-size: 12.5px; margin: 6px 0; word-break: break-word; }
+  .fail .then { color: var(--muted); font-size: 12.5px; } .fail .then b { color: var(--text); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
+
+  .bottom { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .feed { max-height: 420px; overflow: auto; font-size: 13px; }
+  .item { display: grid; grid-template-columns: 64px 22px 1fr; gap: 6px; padding: 6px 2px; border-bottom: 1px solid #18213a; }
+  .item .time { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; padding-top: 1px; }
+  .item .what { word-break: break-word; } .item .what small { color: var(--muted); display: block; margin-top: 2px; }
+  .item.err .what { color: #ffb3c1; } .item.think .what { color: #c9d1e6; font-style: italic; }
+  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; margin-top: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .pulse { animation: pulse 1s infinite; }
+  @keyframes flow { to { stroke-dashoffset: -24; } }
+  .flow { stroke-dasharray: 6 6; animation: flow .6s linear infinite; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="min-width:0">
+      <div class="eyebrow">Video agent · Mission Control</div>
+      <h1 id="title">Waiting for a request…</h1>
+      <div class="request" id="request"></div>
+    </div>
+    <div class="spacer"></div>
+    <div>
+      <div style="display:flex; gap:14px; align-items:center; justify-content:flex-end">
+        <span class="badge" id="badge"><span class="dot"></span><span id="badgeText">IDLE</span></span>
+        <div class="clock" id="clock">00:00</div>
+      </div>
+      <div class="controls">
+        <select id="jobs" title="Which project to show"></select>
+        <button id="replay" title="Play this project again from the first step">▶ Replay</button>
+        <select id="speed" title="Replay speed"><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option><option value="16">16×</option></select>
+      </div>
+    </div>
+  </header>
+
+  <div class="phases" id="phases"></div>
+  <div class="phase-note">Phases are what has happened so far. Nothing in the code fixes their order: the agent chooses each next step itself.</div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Architecture <span class="live-chip" id="workingNow"></span></h2>
+      <svg id="arch" viewBox="0 0 1000 470" width="100%" role="img" aria-label="Live architecture of the agent"></svg>
+    </div>
+    <div class="panel">
+      <h2>Run</h2>
+      <div class="tiles" id="tiles"></div>
+      <h2 style="margin-top:16px">Failures and how the agent reacted</h2>
+      <div class="fails" id="fails"></div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="panel">
+      <h2>Timeline <span id="parallel" class="live-chip"></span></h2>
+      <svg id="timeline" width="100%" height="120"></svg>
+      <div class="legend">
+        <span><i style="background:var(--violet)"></i>agent thinking</span>
+        <span><i style="background:var(--teal)"></i>tool finished</span>
+        <span><i style="background:var(--blue)"></i>sub-agent (own context)</span>
+        <span><i style="background:var(--red)"></i>tool failed</span>
+        <span><i style="background:var(--amber)"></i>running now</span>
+        <span>┆ waiting for the user (shortened)</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Live activity</h2>
+      <div class="feed" id="feed"></div>
+    </div>
+  </div>
+  <footer id="footer">Reads data/jobs/&lt;project&gt;/events.jsonl. This page only watches; it cannot change the project.</footer>
+</div>
+
+<script>
+"use strict";
+// Every tool the agent can call belongs to one role on the graph. The roles are tools of ONE agent.
+const ROLES = [
+  { id: "skills",   label: "Skill library",    service: "14 SKILL.md · craft knowledge",   tools: ["load_skill", "research_craft"] },
+  { id: "planner",  label: "Planner",          service: "script, scenes, project state",   tools: ["save_plan", "fit_narration", "get_project_status", "start_new_project", "get_budget"] },
+  { id: "approval", label: "Approval gate",    service: "Telegram buttons · one ✅",        tools: ["request_approval"] },
+  { id: "artist",   label: "Artist",           service: "Higgsfield · Nano Banana Pro",    tools: ["generate_image"] },
+  { id: "eyes",     label: "Picture reviewer", service: "contact sheet · measurements",    tools: ["inspect_images", "inspect_image"] },
+  { id: "voice",    label: "Voice actor",      service: "Higgsfield · Eleven v4 dialogue", tools: ["generate_voiceover"] },
+  { id: "editor",   label: "Editor",           service: "OpenCV + FFmpeg · auto-checks",   tools: ["render_video"] },
+  { id: "reviewer", label: "Video reviewer",   service: "silence, sync, loudness, frames", tools: ["inspect_video"] },
+  { id: "delivery", label: "Delivery",         service: "Telegram · video, questions",     tools: ["send_to_user", "ask_user"] },
+];
+const ROLE_OF = {}; ROLES.forEach(r => r.tools.forEach(t => ROLE_OF[t] = r.id));
+const roleOf = name => ROLE_OF[name] || "planner";
+// Sub-agents: separate model calls with a clean context, started from inside one tool of the lead agent.
+const SUBAGENTS = [
+  { name: "researcher",     label: "Craft researcher", role: "skills" },
+  { name: "script_fitter",  label: "Script fitter",    role: "planner" },
+  { name: "picture_critic", label: "Picture critic",   role: "eyes" },
+  { name: "video_critic",   label: "Video critic",     role: "reviewer" },
+];
+const fmtK = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+const newSub = () => ({ runs: 0, failed: 0, working: 0, last: null, lastC: 0, tokens: 0, usd: 0 });
+const PHASES = [
+  ["request", "Request"], ["plan", "Plan"], ["approval", "Approval"], ["pictures", "Pictures"],
+  ["voice", "Voice"], ["edit", "Edit"], ["check", "Check"], ["delivered", "Delivered"],
+];
+const FAILURE = {
+  input: "Wrong arguments · caught by the tool schema",
+  guard: "Blocked by a guardrail in code (credits / approval)",
+  service: "External service failed",
+  check: "Automatic quality check failed · video held back",
+  tool: "Tool refused · a condition was not met",
+};
+const IDLE_GAP = 3;           // a wait for the user is drawn this long on the timeline (seconds)
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+
+let jobId = new URLSearchParams(location.search).get("job") || "";   // "" = follow the newest project
+let shownJob = null, events = [], rebuilt = false, budget = null, serverSkew = 0, summary = null;
+let replay = null;            // {started, speed}
+let lastSignature = "";
+
+// ---------- helpers ----------
+function el(tag, attrs = {}, text) {
+  const node = tag.startsWith("svg:") ? document.createElementNS(NS, tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+const nowReal = () => Date.now() / 1000 + serverSkew;
+const fmtClock = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60); return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+const fmtTime = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const short = (s, n) => (s || "").length > n ? s.slice(0, n - 1) + "…" : (s || "");
+
+// Long waits for the user (approval, answers) are squeezed so the work stays readable.
+function compress(list) {
+  let c = 0, prev = null, open = 0;
+  for (const e of list) {
+    if (prev !== null) { const gap = Math.max(0, e.t - prev); c += open > 0 ? gap : Math.min(gap, IDLE_GAP); e._gap = open === 0 && gap > IDLE_GAP ? gap : 0; }
+    e.c = c; prev = e.t;
+    if (e.kind === "tool_start" || e.kind === "model_start") open++;
+    if (e.kind === "tool_end" || e.kind === "model_end") open = Math.max(0, open - 1);
+  }
+  return list;
+}
+function toC(t) {             // real time -> drawing time, for "now"
+  if (!events.length) return 0;
+  const last = events[events.length - 1];
+  const d = derive(events, Infinity);
+  const busy = d.inFlight.length > 0 || d.thinking;
+  return last.c + (busy ? Math.max(0, t - last.t) : Math.min(Math.max(0, t - last.t), IDLE_GAP));
+}
+
+// ---------- what happened ----------
+function derive(list, uptoC) {
+  const shown = list.filter(e => e.c <= uptoC);
+  const calls = new Map(), turns = [], feed = [], failures = [];
+  const roles = Object.fromEntries(ROLES.map(r => [r.id, { calls: 0, failed: 0, working: 0, last: null }]));
+  const seen = new Set();
+  const subs = Object.fromEntries(SUBAGENTS.map(s => [s.name, newSub()])), subRuns = new Map();
+  let thinking = null, runOpen = false, runStatus = "", guards = 0, credits = null, firstT = null, runStartT = null, lastT = null;
+  shown.forEach((e, i) => {
+    firstT ??= e.t; lastT = e.t;
+    if (e.kind === "user_message") { seen.add("request"); feed.push({ e, icon: "👤", text: e.text, sub: "message from the user" }); }
+    if (e.kind === "user_decision") {
+      if (e.action === "yes") seen.add("approval");
+      feed.push({ e, icon: e.action === "yes" ? "✅" : e.action === "no" ? "❌" : "✏️",
+        text: e.action === "yes" ? `User approved ${e.credits ?? ""} credits`.replace("  ", " ") : e.action === "no" ? "User rejected the spending" : "User asked for changes" });
+    }
+    if (e.kind === "run_start") { runOpen = true; runStatus = "running"; runStartT = e.t; }
+    if (e.kind === "run_end") {
+      runOpen = false; runStatus = e.status;
+      const label = { done: "Run finished", waiting_approval: "Paused: waiting for the user's approval", waiting_user: "Paused: waiting for the user's answer", stopped: `Stopped: ${e.reason || ""}`, error: `Error: ${e.reason || ""}`, new_project: "Started a new project" }[e.status] || e.status;
+      feed.push({ e, icon: e.status === "done" ? "🏁" : e.status === "stopped" || e.status === "error" ? "⛔" : "⏸", text: label, err: e.status === "error" });
+    }
+    if (e.kind === "model_start") thinking = { start: e.c, t: e.t, turn: e.turn };
+    if (e.kind === "model_end") {
+      turns.push({ start: thinking ? thinking.start : e.c, end: e.c, turn: e.turn, i });
+      thinking = null;
+      if (e.thought) feed.push({ e, icon: "💭", text: short(e.thought, 260), think: true, sub: e.calls && e.calls.length ? `decides: ${e.calls.join(", ")}` : "answers the user" });
+    }
+    if (e.kind === "tool_start") {
+      calls.set(e.id, { id: e.id, name: e.name, detail: e.detail, start: e.c, t: e.t, end: null, ok: null });
+      roles[roleOf(e.name)].working++;
+    }
+    if (e.kind === "subagent_start") {
+      subRuns.set(e.id, { id: e.id, name: e.name, label: e.label, parent: e.parent, start: e.c, end: null, ok: null });
+      (subs[e.name] ??= newSub()).working++;
+      feed.push({ e, icon: "🧩", text: `${e.label} sub-agent started`, sub: `called by ${e.parent} · clean context: brief + ${short(e.task, 140)}` });
+    }
+    if (e.kind === "subagent_end") {
+      const run = subRuns.get(e.id) || { id: e.id, name: e.name, label: e.label, parent: e.parent, start: e.c };
+      Object.assign(run, { end: e.c, ok: e.ok }); subRuns.set(e.id, run);
+      const s = (subs[e.name] ??= newSub());
+      s.working = Math.max(0, s.working - 1); s.runs++; s.tokens += e.tokens_in || 0; s.usd += +e.usd || 0;
+      s.last = e.ok ? "ok" : "err"; s.lastC = e.c; if (!e.ok) s.failed++;
+      feed.push({ e, icon: "🧩", err: !e.ok, text: `${e.label} sub-agent · ${short(e.summary, 170)}`,
+        sub: `own context · ${(e.tokens_in || 0).toLocaleString("en-US")} tokens read · ${e.attempts} attempt${e.attempts === 1 ? "" : "s"} · ${e.seconds}s · $${(+e.usd || 0).toFixed(4)} · only its report went back to the agent${e.note ? " · " + short(e.note, 120) : ""}` });
+    }
+    if (e.kind === "tool_end") {
+      const call = calls.get(e.id) || { id: e.id, name: e.name, start: e.c, t: e.t };
+      Object.assign(call, { end: e.c, ok: e.ok, failure: e.failure, short: e.short, i });
+      calls.set(e.id, call);
+      const r = roles[roleOf(e.name)];
+      r.working = Math.max(0, r.working - 1); r.calls++; r.last = e.ok ? "ok" : "err"; r.lastC = e.c;
+      if (!e.ok) { r.failed++; if (e.failure === "guard") guards++; failures.push({ call, e, i }); }
+      if (e.credits) credits = e.credits;
+      if (e.ok) {
+        if (e.name === "save_plan") seen.add("plan");
+        if (e.name === "generate_image") seen.add("pictures");
+        if (e.name === "generate_voiceover") seen.add("voice");
+        if (e.name === "render_video") { seen.add("edit"); seen.add("check"); }
+        if (e.name === "inspect_video") seen.add("check");
+        if (e.name === "send_to_user" && /delivered|render_id/.test(e.short || "")) seen.add("delivered");
+      } else if (e.name === "render_video") seen.add("edit");
+      feed.push({ e, icon: e.ok ? "✓" : "✗", err: !e.ok,
+        text: `${e.name}${call.detail ? " · " + call.detail : ""}`,
+        sub: `${e.ok ? "" : (FAILURE[e.failure] || "failed") + " — "}${short(e.short, 220)}${e.seconds ? ` · ${e.seconds}s` : ""}` });
+    }
+  });
+  // What the agent did after each failure, and whether it got past it.
+  for (const f of failures) {
+    const after = shown.slice(f.i + 1);
+    const reaction = after.find(e => e.kind === "model_end");
+    const fixed = after.find(e => e.kind === "tool_end" && e.ok && (e.name === f.call.name || roleOf(e.name) === roleOf(f.call.name)));
+    const ended = after.find(e => e.kind === "run_end");
+    const delivered = after.find(e => e.kind === "tool_end" && e.ok && e.name === "send_to_user" && /delivered|render_id/.test(e.short || ""));
+    f.reaction = reaction; f.fixed = fixed;
+    f.state = fixed ? "recovered" : delivered ? "worked around" : ended || rebuilt ? "open" : "working";
+    if (f.state === "recovered" || f.state === "worked around") roles[roleOf(f.call.name)].recovered = (roles[roleOf(f.call.name)].recovered || 0) + 1;
+  }
+  const inFlight = [...calls.values()].filter(c => c.end === null);
+  return { shown, calls: [...calls.values()], subs, subRuns: [...subRuns.values()], turns, feed, failures, roles, seen, thinking, runOpen, runStatus, guards, credits, firstT, lastT, runStartT, inFlight };
+}
+
+// ---------- drawing ----------
+function drawPhases(d) {
+  const box = $("phases"); box.textContent = "";
+  let current = null; PHASES.forEach(([k]) => { if (d.seen.has(k)) current = k; });
+  for (const [k, label] of PHASES) box.append(el("div", { class: `phase${d.seen.has(k) ? " seen" : ""}${k === current ? " now" : ""}` }, label));
+}
+
+function drawArch(d, nowC) {
+  const svg = $("arch"); svg.textContent = "";
+  const defs = el("svg:defs");
+  defs.innerHTML = '<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a4a72"/></marker>';
+  svg.append(defs);
+  const brain = { x: 205, y: 140, w: 200, h: 170 }, user = { x: 12, y: 175, w: 150, h: 100 }, guard = { x: 205, y: 350, w: 200, h: 96 };
+  const rx = 470, rw = 340, rh = 44, gap = 7.5, top = 6, sx = rx + rw + 20, sw = 1000 - 6 - sx;
+  // edges
+  const edge = (x1, y1, x2, y2, active, failed) => {
+    const mx = (x1 + x2) / 2;
+    svg.append(el("svg:path", { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, fill: "none",
+      stroke: failed ? "#f43f5e" : active ? "#f5a524" : "#26365a", "stroke-width": active || failed ? 2.4 : 1.4,
+      class: active ? "flow" : "", "marker-end": "url(#arrow)" }));
+  };
+  edge(user.x + user.w, user.y + user.h / 2, brain.x, brain.y + brain.h / 2, d.runOpen, false);
+  ROLES.forEach((r, k) => {
+    const y = top + k * (rh + gap) + rh / 2, s = d.roles[r.id];
+    const recentFail = s.last === "err" && nowC - (s.lastC || 0) < 6;
+    edge(brain.x + brain.w, brain.y + brain.h / 2, rx, y, s.working > 0, recentFail);
+  });
+  svg.append(el("svg:line", { x1: brain.x + brain.w / 2, y1: brain.y + brain.h, x2: brain.x + brain.w / 2, y2: guard.y, stroke: "#26365a", "stroke-width": 1.4, "stroke-dasharray": "4 4" }));
+
+  // boxes
+  const box = (b, fill, stroke, extraClass = "") => svg.append(el("svg:rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 12, fill, stroke, "stroke-width": 1.5, class: extraClass }));
+  const text = (x, y, s, size, color, weight = 400, anchor = "start") => svg.append(el("svg:text", { x, y, "font-size": size, fill: color, "font-weight": weight, "text-anchor": anchor }, s));
+
+  box(user, "#141d36", "#2a3a60");
+  text(user.x + user.w / 2, user.y + 34, "👤  You", 16, "#e6e9f2", 650, "middle");
+  text(user.x + user.w / 2, user.y + 56, "Telegram", 12, "#8a94ad", 400, "middle");
+  text(user.x + user.w / 2, user.y + 76, "message · ✅ approve", 12, "#8a94ad", 400, "middle");
+
+  const thinkingNow = !!d.thinking;
+  box(brain, thinkingNow ? "#1b1640" : "#141d36", thinkingNow ? "#a78bfa" : d.runOpen ? "#3d5a8a" : "#2a3a60", thinkingNow ? "pulse" : "");
+  text(brain.x + brain.w / 2, brain.y + 32, "AGENT LOOP", 15, "#e6e9f2", 700, "middle");
+  text(brain.x + brain.w / 2, brain.y + 52, "DeepSeek chooses every next step", 11.5, "#8a94ad", 400, "middle");
+  text(brain.x + brain.w / 2, brain.y + 92, `turn ${d.turns.length + (thinkingNow ? 1 : 0)}`, 26, "#e6e9f2", 650, "middle");
+  const brainState = thinkingNow ? "thinking…" : d.inFlight.length ? `waiting for ${d.inFlight.length} tool${d.inFlight.length > 1 ? "s" : ""}` : d.runOpen ? "deciding" : ({ done: "finished", waiting_approval: "paused · approval", waiting_user: "paused · question", stopped: "stopped", error: "error" }[d.runStatus] || "idle");
+  text(brain.x + brain.w / 2, brain.y + 124, brainState, 13, thinkingNow ? "#a78bfa" : d.inFlight.length ? "#f5a524" : "#8a94ad", 600, "middle");
+  text(brain.x + brain.w / 2, brain.y + 150, "model → tools → results → model", 11, "#5f6b87", 400, "middle");
+
+  const guardHot = d.guards > 0;
+  box(guard, guardHot ? "#2a0f1a" : "#141d36", guardHot ? "#f43f5e" : "#2a3a60");
+  text(guard.x + guard.w / 2, guard.y + 26, "🛡  GUARDRAILS (code)", 13, guardHot ? "#ff9fb2" : "#e6e9f2", 700, "middle");
+  text(guard.x + guard.w / 2, guard.y + 46, "credit ledger · approval · step & cost limits", 10.5, "#8a94ad", 400, "middle");
+  text(guard.x + guard.w / 2, guard.y + 72, `${d.guards} call${d.guards === 1 ? "" : "s"} blocked`, 14, guardHot ? "#f43f5e" : "#8a94ad", 650, "middle");
+
+  ROLES.forEach((r, k) => {
+    const s = d.roles[r.id], y = top + k * (rh + gap);
+    const recentFail = s.last === "err" && nowC - (s.lastC || 0) < 6, recentOk = s.last === "ok" && nowC - (s.lastC || 0) < 2.5;
+    const unsolved = s.failed - (s.recovered || 0);
+    const stroke = s.working ? "#f5a524" : recentFail ? "#f43f5e" : recentOk ? "#2dd4bf" : s.calls ? "#2f4870" : "#22304f";
+    const fill = s.working ? "#2a2110" : recentFail ? "#2a0f1a" : s.calls ? "#132039" : "#10172b";
+    box({ x: rx, y, w: rw, h: rh }, fill, stroke, s.working ? "pulse" : "");
+    text(rx + 14, y + 19, r.label, 14, s.calls || s.working ? "#e6e9f2" : "#7b86a3", 650);
+    text(rx + 14, y + 36, r.service, 11, "#8a94ad");
+    const right = rx + rw - 14;
+    if (s.working) text(right, y + 27, `● working${s.working > 1 ? ` ×${s.working}` : ""}`, 13, "#f5a524", 650, "end");
+    else {
+      text(right, y + 20, `${s.calls} call${s.calls === 1 ? "" : "s"}`, 13, s.calls ? "#e6e9f2" : "#5f6b87", 600, "end");
+      const note = !s.failed ? (s.calls ? "no failures" : "not used")
+        : unsolved > 0 ? `${s.failed} failed${s.recovered ? ` · ${s.recovered} recovered` : ""}` : `${s.failed} failed → recovered`;
+      text(right, y + 37, note, 11.5, !s.failed ? "#5f6b87" : unsolved > 0 ? "#f43f5e" : "#34d399", 600, "end");
+    }
+  });
+
+  // sub-agents, each beside the role whose tool starts it
+  SUBAGENTS.forEach(sa => {
+    const k = ROLES.findIndex(r => r.id === sa.role), y = top + k * (rh + gap), s = d.subs[sa.name];
+    const recentFail = s.last === "err" && nowC - s.lastC < 6, recentOk = s.last === "ok" && nowC - s.lastC < 2.5;
+    svg.append(el("svg:line", { x1: rx + rw, y1: y + rh / 2, x2: sx, y2: y + rh / 2, stroke: s.working ? "#a78bfa" : s.runs ? "#4a5590" : "#2a3160",
+      "stroke-width": s.working ? 2.2 : 1.3, "stroke-dasharray": "3 3", class: s.working ? "flow" : "" }));
+    box({ x: sx, y, w: sw, h: rh }, s.working ? "#1b1640" : recentFail ? "#2a0f1a" : s.runs ? "#161b3c" : "#10172b",
+      s.working ? "#a78bfa" : recentFail ? "#f43f5e" : recentOk ? "#60a5fa" : s.runs ? "#3f4a8a" : "#2a2f55", s.working ? "pulse" : "");
+    text(sx + 10, y + 18, `🧩 ${sa.label}`, 12.5, s.runs || s.working ? "#e6e9f2" : "#7b86a3", 650);
+    const line = s.working ? "● thinking · own context" : s.runs
+      ? `${s.runs} run${s.runs === 1 ? "" : "s"} · ${fmtK(s.tokens)} tok${s.failed ? ` · ${s.failed} failed` : " read"}` : "sub-agent · not used";
+    text(sx + 10, y + 35, line, 10.5, s.working ? "#a78bfa" : s.failed ? "#f43f5e" : s.runs ? "#8fb8f5" : "#5f6b87", 600);
+  });
+  // what a sub-agent is, in the free space beside the approval gate and the artist
+  const ny = top + 2 * (rh + gap), nh = rh * 2 + gap;
+  svg.append(el("svg:rect", { x: sx, y: ny, width: sw, height: nh, rx: 10, fill: "none", stroke: "#3f3470", "stroke-dasharray": "4 4" }));
+  text(sx + 10, ny + 17, "SUB-AGENTS · depth 2", 11, "#a78bfa", 700);
+  ["own clean context each run", "brief: objective, output,", "sources, boundaries", "answer: 1 checked report", "they advise · agent decides"]
+    .forEach((s, i) => text(sx + 10, ny + 33 + i * 13.5, s, 10, "#8a94ad"));
+}
+
+function drawTiles(d) {
+  const calls = d.calls.filter(c => c.end !== null).length, failed = d.failures.length;
+  const recovered = d.failures.filter(f => f.state === "recovered" || f.state === "worked around").length;
+  const credits = d.credits || (replay ? null : budget);  // a replay shows credits only as the steps spent them
+  const usd = summary ? summary.llm_usd : 0;
+  const subList = Object.values(d.subs);
+  const subRuns = subList.reduce((n, s) => n + s.runs, 0), subFailed = subList.reduce((n, s) => n + s.failed, 0);
+  const subTokens = subList.reduce((n, s) => n + s.tokens, 0), subUsd = subList.reduce((n, s) => n + s.usd, 0);
+  const tiles = [
+    ["Model turns", d.turns.length, ""], ["Tool calls", calls, ""], ["Working now", d.inFlight.length, d.inFlight.length ? "work" : ""],
+    ["Failed calls", failed, failed > recovered ? "bad" : failed ? "warn" : "", undefined, failed && failed === recovered ? "· all recovered" : ""],
+    ["Recovered", recovered, recovered ? "good" : ""],
+    ["Blocked by guardrails", d.guards, d.guards ? "warn" : ""],
+    ["Credits · this video", credits ? `${+(+credits.video).toFixed(2)}` : "–", "", credits ? credits.video / credits.video_cap : null, credits ? `of ${credits.video_cap}` : ""],
+    ["Model cost", `$${(+usd || 0).toFixed(3)}`, "", undefined, subUsd ? `· incl. $${subUsd.toFixed(3)} sub-agents` : ""],
+    ["Sub-agent runs", subRuns, subRuns ? "sub" : "", undefined, subFailed ? `· ${subFailed} failed` : ""],
+    ["Tokens read by sub-agents, not the agent", subTokens.toLocaleString("en-US"), subTokens ? "sub" : ""],
+  ];
+  const box = $("tiles"); box.textContent = "";
+  for (const [label, n, cls, share, note] of tiles) {
+    const t = el("div", { class: `tile ${cls}` });
+    t.append(el("div", { class: "n" }, String(n)), el("div", { class: "l" }, note ? `${label} ${note}` : label));
+    if (share !== undefined && share !== null) { const b = el("div", { class: "bar" }), i = el("i"); i.style.width = `${Math.min(100, share * 100)}%`; b.append(i); t.append(b); }
+    box.append(t);
+  }
+  const subBusy = SUBAGENTS.filter(sa => d.subs[sa.name].working).map(sa => sa.label);
+  $("workingNow").textContent = [d.inFlight.length ? `● ${d.inFlight.length} working now` : "",
+    subBusy.length ? `🧩 ${subBusy.join(", ")} thinking in its own context` : ""].filter(Boolean).join(" · ");
+}
+
+function drawFailures(d) {
+  const box = $("fails"); box.textContent = "";
+  if (!d.failures.length) { box.append(el("div", { class: "empty" }, "No failed calls so far.")); return; }
+  for (const f of [...d.failures].reverse()) {
+    const card = el("div", { class: "fail" }), top = el("div", { class: "top" });
+    top.append(el("b", {}, `✗ ${f.call.name}${f.call.detail ? " · " + f.call.detail : ""}`), el("span", { style: "flex:1" }),
+      el("span", { class: "chip" }, FAILURE[f.e.failure] ? f.e.failure : "failed"));
+    const stateChip = { recovered: ["chip ok", "recovered"], "worked around": ["chip ok", "worked around · video delivered"], working: ["chip wait", "agent is reacting"], open: ["chip grey", "not solved · told the user"] }[f.state];
+    top.append(el("span", { class: stateChip[0] }, stateChip[1]));
+    card.append(top, el("div", { class: "msg" }, `${FAILURE[f.e.failure] || ""}: ${short(f.e.short, 260)}`));
+    if (f.reaction) {
+      const then = el("div", { class: "then" });
+      then.append("Agent's reaction: ", el("b", {}, f.reaction.calls && f.reaction.calls.length ? f.reaction.calls.join(", ") : "explained it to the user"));
+      if (f.reaction.thought) then.append(el("div", { style: "margin-top:3px; font-style:italic" }, `“${short(f.reaction.thought, 200)}”`));
+      card.append(then);
+    }
+    box.append(card);
+  }
+}
+
+function drawTimeline(d, nowC) {
+  const svg = $("timeline"); svg.textContent = "";
+  const width = svg.clientWidth || 900, left = 132, right = 14;
+  const rows = [{ id: "think", label: "Agent thinking", bars: d.turns.map(t => ({ s: t.start, e: t.end, kind: "think" })) }];
+  if (d.thinking) rows[0].bars.push({ s: d.thinking.start, e: nowC, kind: "now" });
+  for (const r of ROLES) {
+    const bars = d.calls.filter(c => roleOf(c.name) === r.id).map(c => ({ s: c.start, e: c.end ?? nowC, kind: c.end === null ? "now" : c.ok ? "ok" : "err" }));
+    if (bars.length) rows.push({ id: r.id, label: r.label, bars });
+    for (const sa of SUBAGENTS.filter(sa => sa.role === r.id)) {
+      const runs = d.subRuns.filter(x => x.name === sa.name).map(x => ({ s: x.start, e: x.end ?? nowC, kind: x.end === null ? "now" : x.ok ? "sub" : "err" }));
+      if (runs.length) rows.push({ id: sa.name, label: `↳ ${sa.label}`, bars: runs, sub: true });
+    }
+  }
+  // calls that overlap go on separate lanes: parallel pictures become visible
+  let maxParallel = 1;
+  for (const row of rows) {
+    const lanes = [];
+    row.bars.sort((a, b) => a.s - b.s).forEach(b => {
+      let lane = lanes.findIndex(end => end <= b.s + 0.01);
+      if (lane < 0) { lane = lanes.length; lanes.push(0); }
+      lanes[lane] = b.e; b.lane = lane;
+    });
+    row.lanes = Math.max(1, lanes.length); maxParallel = Math.max(maxParallel, row.id === "think" || row.sub ? 1 : row.lanes);
+  }
+  const end = Math.max(nowC, ...d.calls.map(c => c.end ?? nowC), 10);
+  const x = c => left + (c / end) * (width - left - right);
+  const laneH = 9, rowGap = 9;
+  let y = 18, height = 18 + rows.reduce((s, r) => s + r.lanes * (laneH + 3) + rowGap, 0) + 8;
+  svg.setAttribute("height", Math.max(60, height));
+  // axis
+  for (let k = 0; k <= 6; k++) {
+    const c = (end * k) / 6, xx = x(c);
+    svg.append(el("svg:line", { x1: xx, y1: 12, x2: xx, y2: height, stroke: "#18213a" }));
+    svg.append(el("svg:text", { x: xx, y: 10, "font-size": 10, fill: "#5f6b87", "text-anchor": "middle" }, fmtClock(c)));
+  }
+  // waits for the user, drawn short
+  d.shown.filter(e => e._gap).forEach(e => {
+    const xx = x(e.c - IDLE_GAP / 2);
+    svg.append(el("svg:line", { x1: xx, y1: 14, x2: xx, y2: height, stroke: "#3a4a72", "stroke-dasharray": "2 3" }));
+    svg.append(el("svg:text", { x: xx + 3, y: height - 2, "font-size": 9.5, fill: "#5f6b87" }, `waited ${fmtClock(e._gap)}`));
+  });
+  const colors = { think: "#a78bfa", ok: "#2dd4bf", err: "#f43f5e", now: "#f5a524", sub: "#60a5fa" };
+  for (const row of rows) {
+    const h = row.lanes * (laneH + 3);
+    svg.append(el("svg:text", { x: row.sub ? 8 : 0, y: y + h / 2 + 4, "font-size": 11.5, fill: row.sub ? "#8fb8f5" : "#aab3c9" }, row.label));
+    for (const b of row.bars) {
+      svg.append(el("svg:rect", { x: x(b.s), y: y + b.lane * (laneH + 3), width: Math.max(3, x(b.e) - x(b.s)), height: laneH, rx: 3, fill: colors[b.kind], class: b.kind === "now" ? "pulse" : "" }));
+    }
+    y += h + rowGap;
+  }
+  $("parallel").textContent = maxParallel > 1 ? `${maxParallel} tool calls ran in parallel` : "";
+}
+
+function drawFeed(d) {
+  const box = $("feed"); box.textContent = "";
+  if (!d.feed.length) { box.append(el("div", { class: "empty" }, "Nothing yet. Send the bot a message in Telegram.")); return; }
+  for (const it of [...d.feed].reverse().slice(0, 160)) {
+    const row = el("div", { class: `item${it.err ? " err" : ""}${it.think ? " think" : ""}` });
+    const when = rebuilt ? `+${fmtClock(it.e.t - d.firstT)}` : fmtTime(it.e.t);
+    const what = el("div", { class: "what" }, it.text);
+    if (it.sub) what.append(el("small", {}, it.sub));
+    row.append(el("div", { class: "time" }, when), el("div", {}, it.icon), what);
+    box.append(row);
+  }
+}
+
+function drawHeader(d) {
+  $("title").textContent = summary ? (summary.title || "New project (no plan yet)") : "Waiting for a request…";
+  $("request").textContent = summary && summary.request ? `“${summary.request}”` : "";
+  const badge = $("badge");
+  let cls = "", label = "IDLE";
+  if (replay) { cls = "replay"; label = "REPLAY"; }
+  else if (d.runOpen) { cls = "live"; label = "LIVE"; }
+  else if (d.runStatus === "waiting_approval" || d.runStatus === "waiting_user") { cls = "waiting"; label = d.runStatus === "waiting_approval" ? "WAITING FOR ✅" : "WAITING FOR ANSWER"; }
+  else if (d.runStatus === "done") { cls = "done"; label = "DONE"; }
+  else if (d.runStatus) { label = d.runStatus.toUpperCase(); }
+  else if (summary && summary.status) { label = summary.status.replace("_", " ").toUpperCase(); cls = summary.status === "done" ? "done" : ""; }
+  badge.className = `badge ${cls}`; $("badgeText").textContent = label;
+  const startT = d.firstT, endT = d.runOpen && !replay ? nowReal() : d.lastT;
+  $("clock").textContent = startT ? fmtClock((replay ? (d.shown.length ? d.shown[d.shown.length - 1].c : 0) : endT - startT)) : "00:00";
+  $("footer").textContent = rebuilt
+    ? "This project was made before live recording existed: rebuilt from its conversation, so times are only approximate."
+    : "Reads data/jobs/<project>/events.jsonl. This page only watches; it cannot change the project.";
+}
+
+function render() {
+  let nowC;
+  if (replay) nowC = ((Date.now() - replay.started) / 1000) * replay.speed;
+  else nowC = toC(nowReal());
+  const d = derive(events, nowC);
+  drawHeader(d); drawPhases(d); drawArch(d, nowC); drawTiles(d); drawFailures(d); drawTimeline(d, nowC); drawFeed(d);
+  if (replay && events.length && nowC > events[events.length - 1].c + 2) { replay = null; $("replay").textContent = "▶ Replay"; }
+}
+
+// ---------- data ----------
+async function poll() {
+  try {
+    const r = await fetch(`/api/state?job=${encodeURIComponent(jobId)}&after=${shownJob ? events.length : 0}`);
+    const s = await r.json();
+    serverSkew = s.now - Date.now() / 1000;
+    if (!s.job) { summary = null; events = []; shownJob = null; return; }
+    if (s.job.id !== shownJob || s.rebuilt) { events = []; shownJob = s.job.id; if (s.rebuilt && s.count) { const all = await (await fetch(`/api/state?job=${encodeURIComponent(s.job.id)}&after=0`)).json(); s.events = all.events; } }
+    summary = s.job; rebuilt = !!s.rebuilt; budget = s.budget;
+    if (s.events.length) { events = compress(events.concat(s.events)); }
+  } catch (err) { /* the bot may be restarting; try again */ }
+}
+async function loadJobs() {
+  try {
+    const list = await (await fetch("/api/jobs")).json();
+    const sel = $("jobs"), keep = sel.value;
+    sel.textContent = "";
+    sel.append(el("option", { value: "" }, "● Follow the newest project (live)"));
+    for (const j of list) sel.append(el("option", { value: j.id }, `${j.id} · ${short(j.title, 40)} · ${j.status}${j.live ? "" : " · rebuilt"}`));
+    sel.value = keep || jobId || "";
+  } catch (err) { /* try again later */ }
+}
+$("jobs").addEventListener("change", e => { jobId = e.target.value; shownJob = null; events = []; replay = null; poll(); });
+$("replay").addEventListener("click", () => {
+  if (replay) { replay = null; $("replay").textContent = "▶ Replay"; return; }
+  replay = { started: Date.now(), speed: +$("speed").value }; $("replay").textContent = "■ Stop replay";
+});
+$("speed").addEventListener("change", () => { if (replay) { const c = ((Date.now() - replay.started) / 1000) * replay.speed; replay.speed = +$("speed").value; replay.started = Date.now() - (c / replay.speed) * 1000; } });
+
+loadJobs(); poll().then(() => {
+  if (new URLSearchParams(location.search).has("replay")) { replay = { started: Date.now(), speed: +(new URLSearchParams(location.search).get("replay") || 4) }; $("replay").textContent = "■ Stop replay"; }
+  render();
+});
+setInterval(poll, 1000);
+setInterval(loadJobs, 10000);
+setInterval(render, 250);
+window.addEventListener("resize", render);
+</script>
+</body>
+</html>
