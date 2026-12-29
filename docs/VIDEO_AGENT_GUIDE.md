@@ -72,7 +72,7 @@ Three ideas run through the whole design:
 |---|---|
 | Video projects run | **14** (8 delivered) |
 | Model turns, all projects | **302** |
-| Tool calls, all projects | **415** |
+| Tool calls, all projects | **450** |
 | Total language-model cost, all projects | **$0.4464** (44.64 US cents, sub-agents included) |
 | Model cost per delivered video | **5.58 ¢** |
 | Failures recorded | **30** (guard 16 · check 7 · service 4 · tool 2 · input 1) |
@@ -131,8 +131,8 @@ the prompt (goals, standards, boundaries), in skills (craft knowledge) or in too
 | Tea · 15 s, English | 5 | 7 | Saw that the credit balance was too low, stopped and asked the user |
 
 Tool usage over all 14 projects is also uneven, which a fixed pipeline would not produce:
-`load_skill` 103 · `generate_image` 92 · `save_plan` 51 · `inspect_images` 33 · `request_approval` 29 ·
-`generate_voiceover` 26 · `get_project_status` 25 · `render_video` 20.
+`load_skill` 115 · `generate_image` 99 · `save_plan` 56 · `inspect_images` 35 · `request_approval` 31 ·
+`generate_voiceover` 27 · `get_project_status` 27 · `render_video` 21.
 
 ---
 
@@ -721,9 +721,9 @@ video-agent/
 ### Slide 2 — One message in, a finished video out
 - **Message:** a real run end to end.
 - **On it:** the user's Clockmaker message → agent run (24 turns, 39 calls, 8 pictures + voice, 1 approval) →
-  delivered (24.47 s, 9:16, photo-real, all checks passed). Stats: 14 projects · 302 turns · 415 calls · $0.4464 ·
+  delivered (24.47 s, 9:16, photo-real, all checks passed). Stats: 14 projects · 302 turns · 450 calls · $0.4464 ·
   235 tests. (The picture is the First Fish boy; the text describes the Clockmaker run.)
-- **Say:** "The message on the left is all the user typed… Across fourteen projects: 302 turns, 415 tool calls,
+- **Say:** "The message on the left is all the user typed… Across fourteen projects: 302 turns, 450 tool calls,
   44.64 US cents in total, sub-agents included. 235 automated tests, no network, no credits."
 
 ### Slide 3 — Architecture
