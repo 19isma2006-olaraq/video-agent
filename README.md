@@ -1,63 +1,119 @@
-# Telegram video agenti
+# Video Agent
 
-Telegram-a səsli mesaj atırsan, agent hazır video qaytarır. Ssenarini özü qurur, şəkilləri çəkir və onlara baxır, səsləndirir, montaj edir, yoxlayır və göndərir. Addımların sırası kodda yazılmayıb: növbəti addımı hər dəfə model seçir.
+A Telegram agent that turns one idea into a finished short video. You send a text or a voice message; the agent writes the story, orders the pictures and the voice, checks its own work, edits the video and sends it back.
 
-## Nə necə işləyir
+It is an agent, not a fixed pipeline: no step order is written in the code. After every result the language model decides what to do next.
 
-| Hissə | İndi | Qiymət |
-|---|---|---|
-| Beyin | DeepSeek `deepseek-flash` (sonra bir sətirlə Claude) | DeepSeek balansından |
-| Səsli mesajın tanınması | Groq Whisper (türkcə, ingiliscə, rusca) | pulsuz plan |
-| Şəkillər | Higgsfield, Seedream 5.0 Flash | şəkli 0,5 kredit |
-| Səs | Higgsfield, Eleven v4 (emosiyalı; türkcə, azərbaycanca, ingiliscə, rusca) | hər 50 simvola 0,23 kredit |
-| Montaj | FFmpeg + OpenCV | pulsuz |
+Course project for **SENG 456 Agent Orchestration and Multimodal Systems**, December 2026.
 
-## Quraşdırma
+- Presentation: [`docs/Video_Agent_Presentation.pptx`](docs/Video_Agent_Presentation.pptx)
+- Full guide: [`docs/VIDEO_AGENT_GUIDE.md`](docs/VIDEO_AGENT_GUIDE.md)
 
-Python mühiti, FFmpeg və səs modelləri bu kompüterdə artıq qurulub. Qalan yalnız açarlardır:
+## Three design ideas
 
-1. `.env.example` faylını `.env` adı ilə kopyala.
-2. `.env` faylını doldur:
-   - **Telegram:** @BotFather → `/newbot`. Yeni bot lazımdır, köhnə botun tokeni olmaz.
-   - **DeepSeek:** platform.deepseek.com → API keys.
-   - **Groq:** console.groq.com → API Keys.
-3. Higgsfield girişi bitibsə («sign in again» xətası), yenidən daxil ol:
-   `.\vendor\higgsfield\node_modules\@higgsfield\cli\vendor\hf.exe auth login`
-4. Yoxla və işə sal:
+1. **The LLM decides the path.** `agent.py` is a loop that never mentions "video".
+2. **Code enforces the limits.** Money, turns, time and approvals are guarded in code, not in the prompt.
+3. **Errors become feedback.** Every failure returns to the model as an `ERROR:` text that says what happened and what to try.
 
-```powershell
-.\.venv\Scripts\python -m video_agent doctor --online
-.\.venv\Scripts\python -m video_agent telegram
-```
+## What it is built with
 
-Ev Wi-Fi-ı Telegram-ı bağlayırsa, telefonun hotspotundan və ya VPN-dən istifadə et.
-
-## Telegram-da
-
-Səsli mesaj at və ya yaz: «Deniz feneri hakkında 40 saniyelik bir video yap». Sonra düzəliş de: «3. resmi değiştir», «sonunu kısalt», «altyazısız ver». Agent yalnız lazım olanı yenidən edir.
-
-| Əmr | Nə edir |
+| Part | Service |
 |---|---|
-| `/yeni` | Yeni layihə |
-| `/dayan` | Cari addımdan sonra dayandırır, növbəni təmizləyir |
-| `/durum` | Layihənin vəziyyəti |
-| `/kredit` | Kredit limiti |
+| Lead agent and 4 sub-agents | DeepSeek `deepseek-flash` through the Anthropic SDK (Claude with `PROVIDER=claude`) |
+| Voice message to text | Groq Whisper |
+| Pictures | Higgsfield, Nano Banana Pro |
+| Voice | Higgsfield, Eleven v4: emotional speech, each character with its own voice |
+| Editing | FFmpeg and OpenCV |
 
-## Limitlər
+## Hard limits
 
-- **Higgsfield: bir videoya ən çox 15, bütün test mərhələsi üçün cəmi 30 kredit.** Limit koddadır, agent onu keçə bilməz, `.env` onu yalnız azalda bilər. Hər xərcdən əvvəl Telegram-da dəqiq mətn və qiymətlə icazə istənir. Mətn, emosiya və ya səs dəyişsə və ya şəkil yenidən çəkilsə, yeni icazə lazımdır. Səsin sürətini dəyişmək pulsuzdur.
-- Bir tapşırıq: ən çox 40 addım, 20 şəkil, 0,05 $ model xərci və 25 dəqiqə. Limit dolanda agent dayanır və bunu yazır.
-- Bot yalnız `.env`-dəki chat ID-lərə cavab verir.
+| Limit | Value |
+|---|---|
+| Higgsfield credits, whole test phase | 250 |
+| Higgsfield credits, one video | 40 |
+| Model turns per run | 40 |
+| Model cost per run | $0.05, checked before every turn |
+| Time per run | 25 minutes |
+| Pictures per run | 20 |
 
-## Sınaq
+The user approves each video once, before its first paid call. Later corrections to the same video are approved by the program, still inside these limits. A paid request is never repeated automatically.
+
+## Installation (Windows, PowerShell)
+
+You need Python 3.12, Node.js and FFmpeg.
 
 ```powershell
-.\.venv\Scripts\python -m video_agent demo tr    # açarsız nümunə video (tr, en, ru)
-.\.venv\Scripts\python -m pytest                 # testlər, şəbəkəsiz və xərcsiz
+git clone https://github.com/19isma2006-olaraq/video-agent.git
+cd video-agent
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+
+npm install --prefix .\vendor\higgsfield "@higgsfield/cli@1.2.2"
+.\vendor\higgsfield\node_modules\@higgsfield\cli\vendor\hf.exe auth login
+
+Copy-Item .env.example .env
 ```
 
-Fon musiqisi üçün faylları `assets/music` qovluğuna qoy. Agentin hər addımı `data/trace.log` faylında görünür.
+Then fill in `.env`:
 
-## Mənbələr
+- **Telegram:** create a bot with @BotFather and set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALLOWED_CHAT_IDS`. The bot answers only these chats.
+- **DeepSeek:** `DEEPSEEK_API_KEY` from platform.deepseek.com.
+- **Groq:** `GROQ_API_KEY` from console.groq.com.
+- **Language:** `UI_LANGUAGE=en` shows the program's own messages in English.
 
-Şrift: Montserrat (SIL OFL). Nümunə səsi: Piper (yalnız `demo` üçün). Skill-lərdəki bəzi fikirlər [higgsfield-ai/skills](https://github.com/higgsfield-ai/skills) (MIT) və öz `cinematic-painterly-scene-style`, `social-video-editor` skill-lərindən uyğunlaşdırılıb.
+API keys are not part of this repository. `.env` is ignored by git, so everyone who runs the project uses their own keys and pays for their own usage.
+
+## Usage
+
+```powershell
+.\.venv\Scripts\python -m video_agent doctor --online   # check the installation and the keys
+.\.venv\Scripts\python -m video_agent telegram          # start the bot and Mission Control
+.\.venv\Scripts\python -m video_agent run "..."         # the same agent in the terminal
+.\.venv\Scripts\python -m video_agent mission           # only the live page, http://127.0.0.1:8765
+.\.venv\Scripts\python -m video_agent demo en           # editing demo without keys; needs Piper voices in models/piper
+```
+
+In Telegram, send an idea such as "Make a 25-second video about an old clockmaker". Then ask for changes: "change picture 3", "make the ending shorter", "no captions".
+
+| Command | What it does |
+|---|---|
+| `/new` | Start a new project |
+| `/stop` | Stop after the current step |
+| `/status` | Show the state of the project |
+| `/credits` | Show the credit limit |
+
+If your network blocks Telegram, use a phone hotspot, a VPN or `TELEGRAM_PROXY`.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python -m pytest
+```
+
+235 tests. They never use the network and never spend credits.
+
+## Project structure
+
+```
+video_agent/
+  agent.py          the loop: model -> tools -> results, stopping conditions
+  tools.py          14 tools and the checks around every call
+  subagents.py      craft researcher, script fitter, picture critic, video critic
+  prompts.py        system prompt
+  budget.py         approvals and the credit ledger (SQLite)
+  jobs.py           one folder per video, all state on disk
+  render.py         camera moves, transitions, captions, loudness, quality checks
+  mission.py        Mission Control, the live monitoring page
+  telegram_bot.py   the bot
+  providers/        Higgsfield, Groq, and offline stand-ins for tests and the demo
+.claude/skills/     14 editing skills, loaded on demand
+.claude/hooks/      Claude Code hooks that protect keys, credits and finished videos
+tests/              offline test suite
+docs/               presentation and guide
+```
+
+`data/` (projects, logs, ledger), `models/`, `vendor/` and `.env` are created locally and are not in the repository. The paths in `.claude/settings.json` point to the authors' computer; change them if you want to use the hooks.
+
+## Credits
+
+Font: Montserrat (SIL Open Font License). Demo voice: Piper. Some ideas in the skills are adapted from [higgsfield-ai/skills](https://github.com/higgsfield-ai/skills) (MIT).
